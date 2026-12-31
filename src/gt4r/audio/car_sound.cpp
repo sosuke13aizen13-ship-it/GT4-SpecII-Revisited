@@ -518,7 +518,7 @@ void CarSound::update(const CarSoundState& car, const SoundListener& listener, b
     bool shift_bang = false;
     if (target && car.live && car.gear > 0 && gear_was_ > 0 && car.gear != gear_was_) {
         const bool up = car.gear > gear_was_;
-        shift_steps_ = up ? 14 : -12; // up: 10 steps of cut, then 4 of the engine taking up again
+        shift_steps_ = up ? 4 : -12; // up: 2 steps of cut, then 2 of the engine taking up again
         // The gear going in: the mod's recording. With it, on a car that spits flames, a bang at the exhaust: the flame and
         // its pop start together below (up: with the throttle open).
         const Effect& own = up ? shift_up_fx_ : shift_down_fx_;
@@ -527,7 +527,7 @@ void CarSound::update(const CarSoundState& car, const SoundListener& listener, b
     }
     gear_was_ = car.gear;
     if (shift_steps_ > 0) {
-        shift_level = shift_steps_ > 4 ? 0.2f : 1.2f, --shift_steps_;
+        shift_level = shift_steps_ > 2 ? 0.35f : 1.2f, --shift_steps_;
     } else if (shift_steps_ < 0) {
         const float k = float(-shift_steps_) / 12.0f;
         shift_rpm = 1.0f + 0.14f * k, shift_level = 1.0f + 0.25f * k, ++shift_steps_;
