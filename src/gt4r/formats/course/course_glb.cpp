@@ -340,4 +340,56 @@ CourseGlbFiles import_course_glb_files(ByteSpan glb, std::optional<ByteSpan> dri
     return {write_course_file(sections, slots), std::move(ad)};
 }
 
+CourseGlbFiles apply_track_glb(ByteSpan course, std::optional<ByteSpan> drivers, ByteSpan glb) {
+    if (course.size() < 8 || rd32(course, 4) != kSlotCount * 4) throw FormatError("a track of one's own: the course it goes on has no table of 64 slots");
+    const CourseFile file = CourseFile::parse(course);
+    // The sections in the file's order, without those that belong to where the course's own road ran.
+    std::vector<int> dropped = {9, 10, 13, 14, 17, 18, 19, 20, 30, 50};
+    std::vector<std::pair<int, Bytes>> sections;
+    for (int slot = 1; slot < kSlotCount; ++slot) {
+        const ByteSpan b = file.section(course, slot);
+        if (!b.empty()) sections.emplace_back(slot, Bytes(b.begin(), b.end()));
+    }
+    std::stable_sort(sections.begin(), sections.end(),
+                     [&](const auto& a, const auto& b) { return rd32(course, size_t(a.first) * 4) < rd32(course, size_t(b.first) * 4); });
+
+    std::optional<Bytes> ad;
+    if (drivers) ad = Bytes(drivers->begin(), drivers->end());
+    bool road = false;
+    for (auto& [slot, bytes] : sections) {
+        if (slot != kSlotRunway || !Runway::is_runway(bytes)) continue;
+        bytes = road_from_glb(glb, bytes);
+        Rnw4LayoutFromGlb l = rnw4_layout_from_glb(glb, bytes, ad ? ByteSpan(*ad) : ByteSpan());
+        bytes = std::move(l.rnw4);
+        if (ad) ad = std::move(l.ad);
+        road = true;
+    }
+    if (!road) throw FormatError("a track of one's own: the course it goes on has no road (slot 55)");
+
+    // (a line of the course's the track does not give would lead the computer's cars along the old road)
+    if (ad)
+        if (std::optional<AdLines> lines = ad_lines(*ad)) {
+            const gt3r::GlbPlainLayer layer = gt3r::glb_plain_layer(glb, "layout");
+            const auto given = [&](size_t n) {
+                for (const gt3r::GlbPlainMesh& m : layer.meshes)
+                    if (m.name == "ai line " + std::to_string(n)) return true;
+                return false;
+            };
+            if (given(6)) {
+                for (size_t n = 0; n < 8; ++n)
+                    if (n != 6 && lines->present[n] && !given(n)) lines->lines[n] = lines->lines[6];
+                ad = ad_with_lines(*ad, *lines);
+            }
+        }
+
+    if (const std::optional<Bytes> made = plain_scenery_from_glb(glb, sections, kSlotCount)) {
+        for (auto& [slot, bytes] : sections)
+            if (slot == kSlotWorld) bytes = *made;
+        const std::vector<int> lists = scenery_list_slots();
+        dropped.insert(dropped.end(), lists.begin(), lists.end());
+    }
+    std::erase_if(sections, [&](const auto& s) { return std::find(dropped.begin(), dropped.end(), s.first) != dropped.end(); });
+    return {write_course_file(sections, kSlotCount), std::move(ad)};
+}
+
 } // namespace gt4r::course

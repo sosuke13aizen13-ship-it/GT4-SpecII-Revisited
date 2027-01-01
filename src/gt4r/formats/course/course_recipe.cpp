@@ -119,6 +119,15 @@ std::string part_names() {
     return names;
 }
 
+// [course] track = a .glb of the mod with a road, a layout and a scenery of its own (apply_track_glb).
+std::optional<Bytes> track_of(const gt3r::IniDocument& ini, const RecipeSources& sources) {
+    const std::optional<std::string> track = ini.get("course", "track");
+    if (!track) return std::nullopt;
+    std::optional<Bytes> data = sources.file && !track->empty() ? sources.file(*track) : std::nullopt;
+    if (!data) throw FormatError("[course] track: the mod has no file " + *track);
+    return data;
+}
+
 } // namespace
 
 const std::vector<CoursePartRole>& gt4_course_part_roles() {
@@ -217,6 +226,11 @@ Bytes build_course_recipe(const gt3r::IniDocument& ini, const std::string& label
         *own_env = env0_with_wet_settings(*own_env, env);
     }
     if (s.list.empty() || s.list.front().first != kSlotWorld) throw FormatError("the course has no scenery (slot 1)");
+    if (const std::optional<Bytes> track = track_of(ini, sources)) try {
+            return apply_track_glb(write_course_file(s.list, s.slots), std::nullopt, *track).course;
+        } catch (const std::exception& e) {
+            throw FormatError(std::string("[course] track: ") + e.what());
+        }
     return write_course_file(s.list, s.slots);
 }
 
@@ -232,8 +246,18 @@ std::optional<Bytes> build_course_recipe_drivers(const gt3r::IniDocument& ini, c
                 from = value;
             }
         }
-    if (from == start && own) return sources.file ? sources.file(own_path(label) + ".ad") : std::nullopt;
-    return read.drivers(from);
+    std::optional<Bytes> ad;
+    if (from == start && own) ad = sources.file ? sources.file(own_path(label) + ".ad") : std::nullopt;
+    else ad = read.drivers(from);
+    const std::optional<Bytes> track = track_of(ini, sources);
+    if (!track || !ad) return ad;
+    // (the lines are written against the road they run on)
+    const Bytes course = read.course(from == start && own ? own_path(label) : from, "road");
+    try {
+        return apply_track_glb(course, ByteSpan(*ad), *track).drivers;
+    } catch (const std::exception& e) {
+        throw FormatError(std::string("[course] track: ") + e.what());
+    }
 }
 
 gt3r::Vfs::CourseRecipes mod_course_recipes(const gt3r::Volume* disc) {

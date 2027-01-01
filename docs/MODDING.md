@@ -809,6 +809,17 @@ darkness = 0.35              ; 0..1
 | `road` | the road and everything along it: the driving line, map, replay cameras, cones, and the drivers' file |
 | `billboards`, `environment`, `ambience`, `effects` | billboards; light, fog and sun; ambience sounds; glare, particles and lamp streaks |
 
+**A track of your own** needs no export of a disc course: `track = files/my_track.glb` under `[course]` puts the .glb's
+road, layout and scenery on the `base` course (its sky, backdrop and light stay). The .glb holds the layers `road`,
+`layout` and `scenery` as [formats/course.md](formats/course.md#the-course-as-a-glb) describes them, and no course data.
+
+```ini
+[course]
+name = My Ring
+base = autumn
+track = files/my_ring.glb
+```
+
 A part's source can be a course label, a course file of the mod, or a course `.glb` (below). Without `base`, the start is
 the mod's own `files/crs/<label>`. Everything the recipe does not name stays the start's, byte for byte, so `base = X`
 alone gives that course unchanged. `[weather]` is drawn and played over the race only; it does not change how the cars

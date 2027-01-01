@@ -66,6 +66,13 @@ struct CourseGlbFiles {
 };
 CourseGlbFiles import_course_glb_files(ByteSpan glb, std::optional<ByteSpan> drivers = std::nullopt);
 
+// A track of one's own on a course (ours): `course` and its drivers' file with what the .glb holds: its road layer as the
+// road (RNW4, slot 55), its layout layer's walls, places, checkpoints and AI lines, and its scenery layer as the scenery.
+// The .glb carries no course's sections (a model made from nothing). The course's models that stand where its own road
+// ran (after_cars, the road reflection, the billboards, the lamp glows) are left out; the sky, the backdrop, the light and
+// the rest stay the course's. A driving line the course has and the .glb lacks takes the .glb's "ai line 6".
+CourseGlbFiles apply_track_glb(ByteSpan course, std::optional<ByteSpan> drivers, ByteSpan glb);
+
 // The sections that name slot 1's models: its visibility lists (2, 3, 4, 7, 8) and the lamp glows' lists (29).
 std::vector<int> scenery_list_slots();
 // The scenery (MDLS) for a model made in a 3D program: a model per mesh, then one per mesh with blended faces, each drawn

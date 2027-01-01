@@ -11,6 +11,7 @@
 #include "gt4r/formats/course/runway.h"
 #include "gt4r/formats/course/runway_build.h"
 #include "gt4r/formats/course/runway_gtrw.h"
+#include "gt4r/formats/course/runway_layout.h"
 #include "gt4r/sim/ground.h"
 
 #include "formats/course/road_build.h"
@@ -473,4 +474,28 @@ TEST(disc_road_build_prologue_gtrw) {
         CHECK(identical == courses);
     }
     if (!roads) SKIP("no Prologue disc in GT4R_DISC");
+}
+
+// A track of one's own (apply_track_glb) on a made-up course: the road is the .glb's, the course's other sections stay
+// but those that stood where its road ran.
+TEST(road_track_of_own) {
+    const Bytes road = make_road(40);
+    const Bytes world = {'x', 'x', 'x', 'x'};
+    const Bytes course_file = course::write_course_file({{1, world}, {30, world}, {55, road}});
+    const auto& names = course::gt4_road_surfaces();
+    // The road moved 100 m aside, its layout made from the road where it was and moved with it.
+    RoadMesh moved = course::rnw4_road_mesh(road);
+    for (auto& v : moved.vertices) v.pos[0] += 100.0f;
+    gt3r::GlbPlainLayer layout = course::rnw4_layout_layer(road, ByteSpan());
+    for (auto& m : layout.meshes)
+        for (size_t i = 0; i + 2 < m.positions.size(); i += 3) m.positions[i] += 100.0f;
+    for (auto& n : layout.empties) n.position[0] += 100.0f;
+    const Bytes glb = gt3r::export_glb_layers({}, {}, {}, {gt3r::course::road_glb_layer(moved, names), layout});
+    const course::CourseGlbFiles out =
+        course::apply_track_glb(course_file, std::nullopt, glb);
+    const course::CourseFile made = course::CourseFile::parse(out.course);
+    CHECK(made.section(out.course, 30).empty() && !made.section(out.course, 1).empty());
+    const ByteSpan made_road = made.section(out.course, 55);
+    const course::Runway r = course::Runway::parse(Bytes(made_road.begin(), made_road.end()));
+    CHECK(r.triangles.size() == 80 && height(r, 105, 100).found && !height(r, 5, 100).found);
 }
